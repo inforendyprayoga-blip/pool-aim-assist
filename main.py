@@ -7,7 +7,7 @@ from pathlib import Path
 
 from detector import PoolDetector
 from capture import ScreenCapture, RegionSelector
-from aim import get_aim_data, predict_cue_path, get_stick_direction
+from aim import get_aim_data, predict_shot_path_cheto
 
 def get_model_path():
     if getattr(sys, 'frozen', False):
@@ -40,14 +40,6 @@ def draw_aim(image, aim_data, show_ghost=True, path_points=None):
             cv2.circle(img, (gx, gy), 3, (255, 0, 255), -1)
         cv2.line(img, target_c, pocket_c, (0, 255, 0), 2)
         cv2.circle(img, pocket_c, 8, (0, 165, 255), 2)
-        dx = gx - cx
-        dy = gy - cy
-        length = max(math.hypot(dx, dy), 1)
-        dx /= length
-        dy /= length
-        ax = int(gx + dx * 25)
-        ay = int(gy + dy * 25)
-        cv2.arrowedLine(img, (gx, gy), (ax, ay), (0, 255, 255), 2, tipLength=0.4)
     return img
 
 def create_overlay_frame(width, height, detections, aim_data, show_ghost=True):
@@ -81,7 +73,6 @@ def main():
     show_ghost = True
     overlay = None
     print('\n=== 8 Ball Pool Aim Assist ===')
-    print('Q/ESC=Keluar  R=Region  O=Overlay  G=Ghost')
     fps_time = time.time()
     frame_count = 0
     fps = 0
@@ -92,16 +83,13 @@ def main():
             detections = detector.detect(frame)
             aim_data = get_aim_data(detections)
             path_points = None
-            if aim_data['cue'] is not None:
+            if aim_data['cue'] is not None and aim_data['ghost_balls']:
                 cue_c = tuple(aim_data['cue']['center'])
-                direction = get_stick_direction(detections, cue_c)
-                if direction is None and aim_data['ghost_balls']:
-                    gb = aim_data['ghost_balls'][0]['ghost_pos']
-                    direction = (gb[0] - cue_c[0], gb[1] - cue_c[1])
-                if direction is not None:
-                    power = 0.6
-                    table_bounds = (0, 0, w, h)
-                    path_points = predict_cue_path(cue_c, direction, power, table_bounds)
+                gb = aim_data['ghost_balls'][0]
+                target_c = gb['target_center']
+                pockets = [p['center'] for p in aim_data['pockets']]
+                table_bounds = (0, 0, w, h)
+                path_points = predict_shot_path_cheto(cue_c, target_c, pockets, table_bounds)
             if overlay_mode:
                 overlay_frame = create_overlay_frame(w, h, detections, aim_data, show_ghost)
                 if overlay is None:
