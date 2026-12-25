@@ -43,18 +43,10 @@ def draw_aim(image, aim_data, show_ghost=True, path_points=None):
         cv2.circle(img, pocket_c, 8, (0, 165, 255), 2)
     return img
 
-def create_overlay_frame(width, height, detections, aim_data, show_ghost=True, power=0.0):
+def create_overlay_frame(width, height, aim_data, show_ghost=True, path_points=None, power=0.0):
+    """Overlay bersih: hanya garis aim + path, tanpa kotak deteksi."""
     frame = np.zeros((height, width, 3), dtype=np.uint8)
-    for det in detections:
-        name = det['class_name']
-        if name not in ['cue_ball', 'ball', 'eight_ball', 'pockets', 'ghost_ball']:
-            continue
-        x1, y1, x2, y2 = det['bbox']
-        color = {'cue_ball': (255,255,255), 'ball': (0,255,0), 'eight_ball': (80,80,80), 'pockets': (0,140,255), 'ghost_ball': (255,0,255)}.get(name, (0,255,0))
-        cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
-        cx, cy = det['center']
-        cv2.circle(frame, (cx, cy), 3, color, -1)
-    frame = draw_aim(frame, aim_data, show_ghost=show_ghost)
+    frame = draw_aim(frame, aim_data, show_ghost=show_ghost, path_points=path_points)
     frame = draw_power_info(frame, power)
     return frame
 
@@ -99,7 +91,7 @@ def main():
                     cue_c, target_c, pockets, table_bounds, power=power
                 )
             if overlay_mode:
-                overlay_frame = create_overlay_frame(w, h, detections, aim_data, show_ghost, power)
+                overlay_frame = create_overlay_frame(w, h, aim_data, show_ghost, path_points, power)
                 if overlay is None:
                     from overlay import TransparentOverlay
                     overlay = TransparentOverlay(w, h, x, y)
