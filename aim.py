@@ -107,7 +107,11 @@ def get_stick_direction(detections, cue_center):
             return (tx - cue_center[0], ty - cue_center[1])
     return None
 
-def predict_shot_path_cheto(cue_center, target_center, pockets, table_bounds, ball_radius=18.0):
+def predict_shot_path_with_power(cue_center, target_center, pockets, table_bounds, power=0.5, ball_radius=18.0):
+    """
+    Prediksi jalur dengan panjang berdasarkan power.
+    power: 0.0 - 1.0
+    """
     points = []
     dx = target_center[0] - cue_center[0]
     dy = target_center[1] - cue_center[1]
@@ -120,6 +124,9 @@ def predict_shot_path_cheto(cue_center, target_center, pockets, table_bounds, ba
     ghost_y = target_center[1] - dy * (2 * ball_radius)
     points.append(cue_center)
     points.append((ghost_x, ghost_y))
+    
+    max_extension = 200 + power * 800
+    
     best_pocket = None
     best_dist = float('inf')
     for px, py in pockets:
@@ -127,7 +134,8 @@ def predict_shot_path_cheto(cue_center, target_center, pockets, table_bounds, ba
         if d < best_dist:
             best_dist = d
             best_pocket = (px, py)
-    if best_pocket and best_dist < 400:
+    
+    if best_pocket and best_dist < max_extension:
         points.append(target_center)
         points.append(best_pocket)
     else:
@@ -138,8 +146,11 @@ def predict_shot_path_cheto(cue_center, target_center, pockets, table_bounds, ba
         if mag > 1e-5:
             dir_x /= mag
             dir_y /= mag
-            ext_x = max(x1, min(x2, target_center[0] + dir_x * 1000))
-            ext_y = max(y1, min(y2, target_center[1] + dir_y * 1000))
+            ext_x = max(x1, min(x2, target_center[0] + dir_x * max_extension))
+            ext_y = max(y1, min(y2, target_center[1] + dir_y * max_extension))
             points.append(target_center)
             points.append((ext_x, ext_y))
     return points
+
+def predict_shot_path_cheto(cue_center, target_center, pockets, table_bounds, ball_radius=18.0):
+    return predict_shot_path_with_power(cue_center, target_center, pockets, table_bounds, power=0.7, ball_radius=ball_radius)
