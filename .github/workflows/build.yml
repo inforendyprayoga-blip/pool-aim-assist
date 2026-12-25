@@ -1,0 +1,41 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check model exists
+        run: |
+          if not exist models\best.onnx (
+            echo ERROR: models/best.onnx tidak ada.
+            echo Upload file best.onnx ke folder models/ di repo ini, lalu push ulang.
+            exit /b 1
+          )
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install "onnxruntime>=1.16.0" "opencv-python>=4.8.0" "numpy>=1.24.0" "mss>=9.0.0" "Pillow>=10.0.0" "pywin32>=306" "pyinstaller>=6.0.0"
+
+      - name: Build EXE
+        run: |
+          python -m PyInstaller --noconfirm --onefile --windowed --name "PoolAimAssist" --add-data "models/best.onnx;models" --collect-all onnxruntime --collect-all cv2 --collect-all mss --hidden-import=onnxruntime --hidden-import=cv2 --hidden-import=mss --hidden-import=numpy --hidden-import=aim --hidden-import=overlay --hidden-import=detector --hidden-import=capture main.py
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: PoolAimAssist-exe
+          path: dist/PoolAimAssist.exe
+          retention-days: 30
