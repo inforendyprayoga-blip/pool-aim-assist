@@ -17,6 +17,7 @@ jobs:
           python-version: "3.12"
 
       - name: Check model exists
+        shell: cmd
         run: |
           if not exist models\best.onnx (
             echo ERROR: models/best.onnx tidak ada.
@@ -30,6 +31,7 @@ jobs:
           pip install "onnxruntime>=1.16.0" "opencv-python>=4.8.0" "numpy>=1.24.0" "mss>=9.0.0" "Pillow>=10.0.0" "pywin32>=306" "pyinstaller>=6.0.0"
 
       - name: Build EXE
+        shell: cmd
         run: |
           python -m PyInstaller --noconfirm --onefile --windowed --name "PoolAimAssist" --add-data "models/best.onnx;models" --collect-all onnxruntime --collect-all cv2 --collect-all mss --hidden-import=onnxruntime --hidden-import=cv2 --hidden-import=mss --hidden-import=numpy --hidden-import=aim --hidden-import=overlay --hidden-import=detector --hidden-import=capture main.py
 
