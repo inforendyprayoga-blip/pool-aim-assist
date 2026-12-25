@@ -7,7 +7,8 @@ from pathlib import Path
 
 from detector import PoolDetector
 from capture import ScreenCapture, RegionSelector
-from aim import get_aim_data, predict_shot_path_cheto
+from aim import get_aim_data, predict_shot_path_with_power
+from power import detect_power, draw_power_info
 
 def get_model_path():
     if getattr(sys, 'frozen', False):
@@ -42,7 +43,7 @@ def draw_aim(image, aim_data, show_ghost=True, path_points=None):
         cv2.circle(img, pocket_c, 8, (0, 165, 255), 2)
     return img
 
-def create_overlay_frame(width, height, detections, aim_data, show_ghost=True):
+def create_overlay_frame(width, height, detections, aim_data, show_ghost=True, power=0.0):
     frame = np.zeros((height, width, 3), dtype=np.uint8)
     for det in detections:
         name = det['class_name']
@@ -54,6 +55,7 @@ def create_overlay_frame(width, height, detections, aim_data, show_ghost=True):
         cx, cy = det['center']
         cv2.circle(frame, (cx, cy), 3, color, -1)
     frame = draw_aim(frame, aim_data, show_ghost=show_ghost)
+    frame = draw_power_info(frame, power)
     return frame
 
 def main():
@@ -73,6 +75,7 @@ def main():
     show_ghost = True
     overlay = None
     print('\n=== 8 Ball Pool Aim Assist ===')
+    print('Power bar detection: ON (lower = more power)')
     fps_time = time.time()
     frame_count = 0
     fps = 0
@@ -82,6 +85,9 @@ def main():
             frame = capture.grab()
             detections = detector.detect(frame)
             aim_data = get_aim_data(detections)
+            
+            power, indicator_y = detect_power(frame)
+            
             path_points = None
             if aim_data['cue'] is not None and aim_data['ghost_balls']:
                 cue_c = tuple(aim_data['cue']['center'])
@@ -89,15 +95,17 @@ def main():
                 target_c = gb['target_center']
                 pockets = [p['center'] for p in aim_data['pockets']]
                 table_bounds = (0, 0, w, h)
-                path_points = predict_shot_path_cheto(cue_c, target_c, pockets, table_bounds)
+                path_points = predict_shot_path_with_power(
+                    cue_c, target_c, pockets, table_bounds, power=power
+                )
             if overlay_mode:
-                overlay_frame = create_overlay_frame(w, h, detections, aim_data, show_ghost)
+                overlay_frame = create_overlay_frame(w, h, detections, aim_data, show_ghost, power)
                 if overlay is None:
                     from overlay import TransparentOverlay
                     overlay = TransparentOverlay(w, h, x, y)
                 overlay.update(overlay_frame)
                 preview = cv2.resize(overlay_frame, (400, max(1, int(400 * h / w))))
-                cv2.putText(preview, f'OVERLAY | FPS: {fps}', (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0,255,0), 2)
+                cv2.putText(preview, f'OVERLAY | FPS: {fps} | PWR: {int(power*100)}%', (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0,255,0), 2)
                 cv2.imshow(window_name, preview)
             else:
                 if overlay is not None:
@@ -105,8 +113,9 @@ def main():
                     overlay = None
                 result = detector.draw(frame, detections)
                 result = draw_aim(result, aim_data, show_ghost, path_points)
-                info = f'FPS: {fps} | Det: {len(detections)} | Ghost: {len(aim_data["ghost_balls"])}'
-                cv2.putText(result, info, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0,255,0), 2)
+                result = draw_power_info(result, power)
+                info = f'FPS: {fps} | Det: {len(detections)} | Ghost: {len(aim_data["ghost_balls"])} | Power: {int(power*100)}%'
+                cv2.putText(result, info, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0,255,0), 2)
                 cv2.imshow(window_name, result)
             frame_count += 1
             if time.time() - fps_time >= 1.0:
