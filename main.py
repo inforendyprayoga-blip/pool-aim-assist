@@ -7,7 +7,7 @@ from pathlib import Path
 
 from detector import PoolDetector
 from capture import ScreenCapture, RegionSelector
-from aim import get_aim_data
+from aim import get_aim_data, predict_cue_path, get_stick_direction
 
 def get_model_path():
     if getattr(sys, 'frozen', False):
@@ -16,7 +16,7 @@ def get_model_path():
         base_path = Path(__file__).parent
     return base_path / 'models' / 'best.onnx'
 
-def draw_aim(image, aim_data, show_ghost=True):
+def draw_aim(image, aim_data, show_ghost=True, path_points=None):
     img = image.copy()
     if aim_data['cue'] is None:
         return img
@@ -24,6 +24,11 @@ def draw_aim(image, aim_data, show_ghost=True):
     cx, cy = cue['center']
     radius = cue.get('radius', 18)
     cv2.circle(img, (cx, cy), radius + 4, (0, 255, 255), 2)
+    if path_points and len(path_points) > 1:
+        pts = [(int(p[0]), int(p[1])) for p in path_points]
+        for i in range(len(pts) - 1):
+            cv2.line(img, pts[i], pts[i + 1], (255, 100, 0), 2)
+        cv2.circle(img, pts[-1], 5, (255, 100, 0), -1)
     for gb in aim_data['ghost_balls']:
         ghost = gb['ghost_pos']
         target_c = gb['target_center']
@@ -63,14 +68,12 @@ def main():
     model_path = get_model_path()
     if not model_path.exists():
         print('ERROR: Model tidak ditemukan!')
-        print(f'Letakkan file best.onnx di: {model_path.parent}')
-        input('Tekan Enter untuk keluar...')
+        input('Tekan Enter...')
         return
     detector = PoolDetector(str(model_path), conf_thres=0.30, iou_thres=0.45)
     selector = RegionSelector()
     region = selector.select()
     if region is None:
-        print('Tidak ada region dipilih. Keluar.')
         return
     capture = ScreenCapture(region=region)
     x, y, w, h = region
@@ -78,7 +81,7 @@ def main():
     show_ghost = True
     overlay = None
     print('\n=== 8 Ball Pool Aim Assist ===')
-    print('Q/ESC=Keluar  R=Region ulang  S=Screenshot  O=Overlay  G=Ghost  +/-=Conf')
+    print('Q/ESC=Keluar  R=Region  O=Overlay  G=Ghost')
     fps_time = time.time()
     frame_count = 0
     fps = 0
@@ -88,6 +91,17 @@ def main():
             frame = capture.grab()
             detections = detector.detect(frame)
             aim_data = get_aim_data(detections)
+            path_points = None
+            if aim_data['cue'] is not None:
+                cue_c = tuple(aim_data['cue']['center'])
+                direction = get_stick_direction(detections, cue_c)
+                if direction is None and aim_data['ghost_balls']:
+                    gb = aim_data['ghost_balls'][0]['ghost_pos']
+                    direction = (gb[0] - cue_c[0], gb[1] - cue_c[1])
+                if direction is not None:
+                    power = 0.6
+                    table_bounds = (0, 0, w, h)
+                    path_points = predict_cue_path(cue_c, direction, power, table_bounds)
             if overlay_mode:
                 overlay_frame = create_overlay_frame(w, h, detections, aim_data, show_ghost)
                 if overlay is None:
@@ -102,8 +116,8 @@ def main():
                     overlay.close()
                     overlay = None
                 result = detector.draw(frame, detections)
-                result = draw_aim(result, aim_data, show_ghost)
-                info = f'FPS: {fps} | Det: {len(detections)} | Ghost: {len(aim_data["ghost_balls"])} | Conf: {detector.conf_thres:.2f}'
+                result = draw_aim(result, aim_data, show_ghost, path_points)
+                info = f'FPS: {fps} | Det: {len(detections)} | Ghost: {len(aim_data["ghost_balls"])}'
                 cv2.putText(result, info, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0,255,0), 2)
                 cv2.imshow(window_name, result)
             frame_count += 1
@@ -124,8 +138,6 @@ def main():
                     capture.set_region(new_region)
                     x, y, w, h = new_region
                 cv2.namedWindow(window_name)
-            elif key == ord('s'):
-                cv2.imwrite(f'capture_{int(time.time())}.jpg', overlay_frame if overlay_mode else result)
             elif key == ord('o'):
                 overlay_mode = not overlay_mode
             elif key == ord('g'):
